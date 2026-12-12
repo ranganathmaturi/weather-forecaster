@@ -188,12 +188,29 @@ footer{margin-top:30px;text-align:center;font-size:.78rem;color:rgba(255,255,255
   .search-bar input{width:100%;flex:1 1 100%}
   .search-submit,.locate-btn{flex:1;justify-content:center}
   .hero{padding:22px}
+  .hero-heading h1{font-size:1.6rem}
   .hero-temp{font-size:4.2rem}
   .hero-icon-disc{width:76px;height:76px}
   .hero-icon-disc svg{width:46px;height:46px}
   .metrics{grid-template-columns:repeat(2,1fr)}
   .pollutants{grid-template-columns:repeat(2,1fr)}
-  .daily-row{grid-template-columns:58px 1fr 60px 80px 24px;gap:8px}
-  .range{display:none}
+  .aqi,.info-card,.hourly,.daily{padding:18px 16px}
+  .daily-row{
+    grid-template-columns:52px 1fr auto auto;
+    grid-template-areas:
+      "day cond cond temps"
+      "day rain uv moon"
+      "range range range range";
+    gap:6px 8px;
+    padding:14px 0;
+  }
+  .daily-day{grid-area:day}
+  .daily-condition{grid-area:cond;min-width:0}
+  .daily-condition span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .daily-temps{grid-area:temps}
+  .daily-rain{grid-area:rain}
+  .daily-uv{grid-area:uv;display:block}
+  .daily-moon{grid-area:moon}
+  .range{grid-area:range;display:block;margin-top:2px}
   .hour-card{flex-basis:78px}
 }
