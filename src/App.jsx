@@ -138,6 +138,16 @@ export default function App() {
           </div>
         )}
 
+        {data?.alerts?.length > 0 && (
+          <div className="alert-banner" role="alert">
+            <AlertTriangle size={20} />
+            <div>
+              <strong>{data.alerts[0].event}</strong>
+              <span>{data.alerts[0].headline || data.alerts[0].description?.slice(0, 180)}</span>
+            </div>
+          </div>
+        )}
+
         {loading && !data ? (
           <Skeleton />
         ) : data ? (
@@ -162,7 +172,7 @@ export default function App() {
             </div>
             <HourlyStrip hours={data.hourly} />
             <DailyList days={data.daily} />
-            <footer>Data from OpenWeatherMap &amp; Open-Meteo · Built for the love of clear skies</footer>
+            <footer>Weather from Open-Meteo (ICON) · Air quality from CAMS · US alerts from NWS</footer>
           </>
         ) : null}
       </div>

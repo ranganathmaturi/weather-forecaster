@@ -1,12 +1,10 @@
 import { Sunrise, Sunset, MapPin } from 'lucide-react'
-import { formatClock, uvLabel } from '../lib/weather'
+import { formatClock, uvLabel, iconFor } from '../lib/weather'
 
 export default function CurrentHero({ data, unit, localTime }) {
   const { current, location } = data
   const uv = uvLabel(current.uvIndex)
-  const iconUrl = current.icon
-    ? `https://openweathermap.org/img/wn/${current.icon}@4x.png`
-    : null
+  const Icon = iconFor(current.code, current.isDay)
 
   const sunrise = Date.parse(current.sunrise)
   const sunset = Date.parse(current.sunset)
@@ -27,7 +25,7 @@ export default function CurrentHero({ data, unit, localTime }) {
         </div>
 
         <div className="hero-temp-row">
-          {iconUrl && <img className="hero-icon" src={iconUrl} alt={current.description} />}
+          <div className="hero-icon-disc"><Icon size={62} strokeWidth={1.4} /></div>
           <div>
             <div className="hero-temp">
               {current.temp ?? '--'}<span>°{unit}</span>
@@ -49,7 +47,7 @@ export default function CurrentHero({ data, unit, localTime }) {
           <span className="sun-orb" />
         </div>
         <div className="sun-row"><Sunset size={18} /><span>{formatClock(current.sunset)}</span></div>
-        <p className="updated">Updated {formatClock(current.updatedAt)}</p>
+        <p className="updated">Updated {formatClock(current.updatedAt)} local</p>
       </div>
     </section>
   )

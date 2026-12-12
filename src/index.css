@@ -66,6 +66,11 @@ h1,h2,h3,strong{font-family:Outfit,'DM Sans',sans-serif}
 .recent-clear{display:grid;place-items:center}
 .error-banner{display:flex;align-items:center;gap:10px;margin:16px 0;padding:14px 18px;border-radius:16px;background:rgba(239,68,68,.16);border:1px solid rgba(239,68,68,.4)}
 .error-banner button{margin-left:auto;border:0;border-radius:999px;padding:7px 16px;background:#ef4444;font-weight:700}
+.alert-banner{display:flex;align-items:flex-start;gap:12px;margin:16px 0;padding:14px 18px;border-radius:16px;background:rgba(245,158,11,.16);border:1px solid rgba(245,158,11,.45)}
+.alert-banner svg{color:#fbbf24;flex:none;margin-top:2px}
+.alert-banner div{display:flex;flex-direction:column;gap:3px}
+.alert-banner strong{color:#fde68a}
+.alert-banner span{font-size:.85rem;color:rgba(255,255,255,.75);line-height:1.4}
 
 /* Hero */
 .hero{margin-top:22px;padding:30px 34px;display:grid;grid-template-columns:1fr 240px;gap:30px;align-items:center;overflow:hidden;position:relative}
@@ -74,7 +79,7 @@ h1,h2,h3,strong{font-family:Outfit,'DM Sans',sans-serif}
 .hero-heading .country{font-weight:400;opacity:.8;font-size:1.25rem}
 .local-time{margin-top:6px;color:rgba(255,255,255,.7);text-transform:capitalize}
 .hero-temp-row{display:flex;align-items:center;gap:14px;margin:16px 0 10px}
-.hero-icon{width:110px;height:110px;object-fit:contain;filter:drop-shadow(0 10px 20px rgba(0,0,0,.3));margin:-14px}
+.hero-icon-disc{width:104px;height:104px;flex:none;border-radius:50%;display:grid;place-items:center;color:var(--accent);background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.3),rgba(255,255,255,.06));border:1px solid rgba(255,255,255,.2);box-shadow:0 12px 30px rgba(0,0,0,.25)}
 .hero-temp{font-family:Outfit,sans-serif;font-size:5.6rem;font-weight:300;line-height:1;letter-spacing:-4px}
 .hero-temp span{font-size:2rem;vertical-align:top;letter-spacing:0;margin-left:4px}
 .feels{color:rgba(255,255,255,.72);margin-top:6px}
@@ -184,7 +189,8 @@ footer{margin-top:30px;text-align:center;font-size:.78rem;color:rgba(255,255,255
   .search-submit,.locate-btn{flex:1;justify-content:center}
   .hero{padding:22px}
   .hero-temp{font-size:4.2rem}
-  .hero-icon{width:80px;height:80px}
+  .hero-icon-disc{width:76px;height:76px}
+  .hero-icon-disc svg{width:46px;height:46px}
   .metrics{grid-template-columns:repeat(2,1fr)}
   .pollutants{grid-template-columns:repeat(2,1fr)}
   .daily-row{grid-template-columns:58px 1fr 60px 80px 24px;gap:8px}

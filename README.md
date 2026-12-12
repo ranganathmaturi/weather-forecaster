@@ -1,45 +1,34 @@
 # SkyCast — Weather Forecaster
 
-A polished weather dashboard for **any location on Earth**. Search a city, autocomplete from results, or use your current location. The API key stays on the server; the browser only calls `/api/weather`.
+A polished weather dashboard for **any location on Earth** — no API key required. Search a city, autocomplete from results, or use your current location.
 
 ## Features
 
 - **Any location:** city search with live autocomplete, browser geolocation, and recent searches.
-- **Current conditions:** temperature, feels-like, high/low, description, weather icon, local time, sunrise/sunset arc.
+- **Current conditions:** temperature, feels-like, high/low, condition, weather icon, local time, sunrise/sunset arc.
 - **Detailed metrics:** wind speed + direction, humidity, pressure, visibility, UV index, cloud cover, dew point, precipitation.
-- **Air quality:** OpenWeatherMap AQI (1–6) with health guidance and PM2.5, PM10, O₃, NO₂, SO₂, CO readings.
-- **Forecasts:** 24-hour strip (temperature, rain chance, conditions) and 7-day outlook (min/max range, rain, UV, moon phase).
+- **Air quality:** US EPA AQI (0–500) with category, health guidance and PM2.5, PM10, O₃, NO₂, SO₂, CO readings.
+- **Forecasts:** 24-hour strip and 7-day outlook with a consistent high/low source, rain chance, UV and moon phase.
+- **Alerts:** active National Weather Service alerts for US locations.
 - **Unit toggle:** °C/°F and m/s or mph.
 - **Adaptive design:** weather- and day/night-themed gradients, glassmorphism cards, skeleton loading, friendly errors, keyboard-accessible controls, responsive down to mobile.
 
-## Data sources
+## Data sources (all free, no keys)
 
-- [OpenWeatherMap](https://openweathermap.org/): geocoding, current weather, 5-day forecast, air pollution.
-- [Open-Meteo](https://open-meteo.com/): UV index, hourly and 7-day details, moon phase (no key required).
+- **[Open-Meteo](https://open-meteo.com/)** — current, hourly and 7-day forecasts using the ICON model, UV index, moon phase, and geocoding.
+- **[Open-Meteo Air Quality](https://open-meteo.com/en/docs/air-quality-api)** — US AQI and pollutants from the Copernicus CAMS model.
+- **[National Weather Service](https://www.weather.gov/documentation/services-web-api)** — active weather alerts for US coordinates.
+
+All calls go through `/api/weather` so no secrets or third-party endpoints are exposed in the browser.
 
 ## Local development
 
-1. Install dependencies:
+```bash
+npm install
+npm run dev
+```
 
-   ```bash
-   npm install
-   ```
-
-2. Create `.env` from `.env.example` and add your OpenWeatherMap key:
-
-   ```env
-   OPENWEATHER_API_KEY=your_key_here
-   ```
-
-   Do **not** use a `VITE_` prefix — that would expose the key in the browser bundle.
-
-3. Start the dev server:
-
-   ```bash
-   npm run dev
-   ```
-
-   Vite serves `/api/weather` locally with the same handler used in production.
+The Vite dev server serves `/api/weather` locally with the same handler used in production.
 
 ## Scripts
 
@@ -52,24 +41,14 @@ A polished weather dashboard for **any location on Earth**. Search a city, autoc
 
 ## Deployment (Vercel)
 
-The GitHub repo is connected to Vercel. Set a private environment variable in the project:
-
-- Name: `OPENWEATHER_API_KEY`
-- Type: Secret
-- Environments: Production, Preview, Development
-
-```bash
-vercel env add OPENWEATHER_API_KEY --environment production,preview,development --type secret
-```
-
-`api/weather.js` uses that secret server-side; no key is shipped to the browser. `vercel.json` gives the function a 30-second timeout.
+The GitHub repo is connected to Vercel; pushes to `main` deploy automatically. No environment variables are needed. `vercel.json` gives the function a 30-second timeout.
 
 ## Project structure
 
 ```
 api/weather.js              Vercel function
 server/weatherHandler.js    Shared HTTP handler
-server/weatherService.js    API calls, caching, normalisation
+server/weatherService.js    Open-Meteo / CAMS / NWS calls, caching, normalisation
 src/App.jsx                 App state and layout
 src/components/             Search, hero, metrics, AQI, hourly, daily, loading
 src/lib/weather.js          Formatting and condition helpers

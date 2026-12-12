@@ -1,25 +1,31 @@
-const OWM = "https://api.openweathermap.org";
 const METEO = "https://api.open-meteo.com/v1/forecast";
+const GEO = "https://geocoding-api.open-meteo.com/v1/search";
+const AIR = "https://air-quality-api.open-meteo.com/v1/air-quality";
+const NWS = "https://api.weather.gov/alerts/active?point=";
+const MODEL = "icon_seamless";
+const USER_AGENT = "SkyCast/2.0 (+https://github.com/ranganathmaturi/weather-forecaster)";
 
 const CACHE_TTL = 10 * 60 * 1000;
 const cache = new Map();
 
-async function cachedFetch(url) {
+async function cachedFetch(url, headers = {}) {
   const now = Date.now();
   const hit = cache.get(url);
   if (hit && now - hit.time < CACHE_TTL) return hit.data;
 
-  const response = await fetch(url);
+  const response = await fetch(url, { headers: { "User-Agent": USER_AGENT, ...headers } });
   if (!response.ok) {
     let message = `Upstream service returned ${response.status}`;
     try {
       const body = await response.json();
-      if (body?.message) message = body.message;
+      if (body?.reason || body?.detail || body?.error) {
+        message = body.reason || body.detail || body.error;
+      }
     } catch {
       // Keep the generic message.
     }
     const error = new Error(message);
-    error.status = response.status === 401 || response.status === 403 ? 500 : response.status;
+    error.status = response.status >= 500 ? 502 : response.status;
     throw error;
   }
 
@@ -27,16 +33,6 @@ async function cachedFetch(url) {
   cache.set(url, { time: now, data });
   return data;
 }
-
-const AQI_LEVELS = [
-  null,
-  { label: "Good", color: "#22c55e", advice: "Air quality is excellent — enjoy the outdoors." },
-  { label: "Fair", color: "#eab308", advice: "Air quality is acceptable for most people." },
-  { label: "Moderate", color: "#f97316", advice: "Sensitive groups should limit prolonged outdoor activity." },
-  { label: "Poor", color: "#ef4444", advice: "Everyone should reduce prolonged outdoor exertion." },
-  { label: "Very poor", color: "#a855f7", advice: "Avoid outdoor activity and use air filtration." },
-  { label: "Hazardous", color: "#7f1d1d", advice: "Stay indoors and keep windows closed." },
-];
 
 const WMO_CODES = {
   0: "Clear sky", 1: "Mainly clear", 2: "Partly cloudy", 3: "Overcast",
@@ -51,20 +47,6 @@ const WMO_CODES = {
   95: "Thunderstorm", 96: "Thunderstorm with hail", 99: "Thunderstorm with heavy hail",
 };
 
-const toF = (c) => (c === null || c === undefined ? c : c * 9 / 5 + 32);
-const toMph = (ms) => (ms === null || ms === undefined ? ms : ms * 2.236936);
-const toMi = (metres) => (metres === null || metres === undefined ? metres : metres / 1609.344);
-const round = (n, digits = 1) =>
-  typeof n === "number" && Number.isFinite(n) ? Number(n.toFixed(digits)) : null;
-
-function dewPoint(tempC, humidity) {
-  if (typeof tempC !== "number" || typeof humidity !== "number") return null;
-  const a = 17.62;
-  const b = 243.12;
-  const gamma = Math.log(humidity / 100) + (a * tempC) / (b + tempC);
-  return round((b * gamma) / (a - gamma));
-}
-
 function wmoLabel(code) {
   return WMO_CODES[code] || "Unknown conditions";
 }
@@ -75,33 +57,44 @@ function compass(deg) {
   return points[Math.round(deg / 45) % 8];
 }
 
-export async function findPlaces(query, apiKey) {
-  const url = `${OWM}/geo/1.0/direct?q=${encodeURIComponent(query)}&limit=5&appid=${apiKey}`;
-  const results = await cachedFetch(url);
-  return results.map((place) => ({
+function aqiCategory(value) {
+  if (value === null || value === undefined) return null;
+  if (value <= 50) return { step: 1, label: "Good", color: "#22c55e", advice: "Air quality is good — enjoy the outdoors." };
+  if (value <= 100) return { step: 2, label: "Moderate", color: "#eab308", advice: "Acceptable for most people; sensitive groups should take care." };
+  if (value <= 150) return { step: 3, label: "Unhealthy for sensitive groups", color: "#f97316", advice: "Children, older adults and people with breathing issues should limit outdoor activity." };
+  if (value <= 200) return { step: 4, label: "Unhealthy", color: "#ef4444", advice: "Everyone should reduce prolonged outdoor exertion." };
+  if (value <= 300) return { step: 5, label: "Very unhealthy", color: "#a855f7", advice: "Avoid outdoor activity and use air filtration." };
+  return { step: 6, label: "Hazardous", color: "#7f1d1d", advice: "Stay indoors and keep windows closed." };
+}
+
+const toF = (c) => (c === null || c === undefined ? c : c * 9 / 5 + 32);
+const toMph = (ms) => (ms === null || ms === undefined ? ms : ms * 2.236936);
+const toMi = (metres) => (metres === null || metres === undefined ? metres : metres / 1609.344);
+const round = (n, digits = 1) =>
+  typeof n === "number" && Number.isFinite(n) ? Number(n.toFixed(digits)) : null;
+
+export async function findPlaces(query) {
+  const url = `${GEO}?name=${encodeURIComponent(query)}&count=5&language=en&format=json`;
+  const data = await cachedFetch(url);
+  return (data.results || []).map((place) => ({
     name: place.name,
-    state: place.state || "",
+    state: place.admin1 || "",
     country: place.country || "",
-    lat: place.lat,
-    lon: place.lon,
-    label: [place.name, place.state, place.country].filter(Boolean).join(", "),
+    lat: place.latitude,
+    lon: place.longitude,
+    label: [place.name, place.admin1, place.country].filter(Boolean).join(", "),
   }));
 }
 
-export async function getWeather({ q, lat, lon, units, geocodeOnly }, apiKey) {
+export async function getWeather({ q, lat, lon, units }) {
   const imperial = units === "imperial";
-
-  if (geocodeOnly) {
-    if (!q || q.trim().length < 2) return { places: [] };
-    return { places: await findPlaces(q.trim(), apiKey) };
-  }
 
   let latitude = Number(lat);
   let longitude = Number(lon);
   let resolved = null;
 
   if (q) {
-    const places = await findPlaces(q.trim(), apiKey);
+    const places = await findPlaces(q.trim());
     if (!places.length) {
       const error = new Error(`No locations found for "${q}".`);
       error.status = 404;
@@ -114,139 +107,145 @@ export async function getWeather({ q, lat, lon, units, geocodeOnly }, apiKey) {
 
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude) ||
       Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
-    const error = new Error("Valid coordinates (or a city name) are required.");
+    const error = new Error("Valid coordinates (or a place name) are required.");
     error.status = 400;
     throw error;
   }
 
-  const common = `lat=${latitude}&lon=${longitude}`;
-  const currentUrl = `${OWM}/data/2.5/weather?${common}&appid=${apiKey}&units=metric&lang=en`;
-  const forecastUrl = `${OWM}/data/2.5/forecast?${common}&appid=${apiKey}&units=metric&lang=en`;
-  const airUrl = `${OWM}/data/2.5/air_pollution?${common}&appid=${apiKey}`;
-  const meteoUrl = `${METEO}?latitude=${latitude}&longitude=${longitude}` +
-    `&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,uv_index` +
+  const coords = `latitude=${latitude}&longitude=${longitude}`;
+  const weatherUrl = `${METEO}?${coords}` +
+    `&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl,visibility,dew_point_2m` +
     `&hourly=temperature_2m,precipitation_probability,weather_code,uv_index,is_day` +
     `&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_probability_max,moon_phase` +
-    `&timezone=auto&temperature_unit=celsius&wind_speed_unit=ms&forecast_days=7`;
+    `&timezone=auto&temperature_unit=celsius&wind_speed_unit=ms&forecast_days=7&models=${MODEL}`;
+  const airUrl = `${AIR}?${coords}` +
+    `&current=us_aqi,pm2_5,pm10,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone&timezone=auto`;
+  const isUS = latitude >= 24 && latitude <= 50 && longitude >= -125 && longitude <= -66;
+  const alertsUrl = isUS ? `${NWS}${latitude.toFixed(4)},${longitude.toFixed(4)}` : null;
 
-  const [currentResult, forecastResult, airResult, meteoResult] = await Promise.allSettled([
-    cachedFetch(currentUrl),
-    cachedFetch(forecastUrl),
+  const [weatherResult, airResult, alertResult] = await Promise.allSettled([
+    cachedFetch(weatherUrl),
     cachedFetch(airUrl),
-    cachedFetch(meteoUrl),
+    alertsUrl ? cachedFetch(alertsUrl) : Promise.resolve({ features: [] }),
   ]);
 
-  if (currentResult.status === "rejected") throw currentResult.reason;
-  if (forecastResult.status === "rejected") throw forecastResult.reason;
+  if (weatherResult.status === "rejected") throw weatherResult.reason;
 
-  const owm = currentResult.value;
-  const forecast = forecastResult.value;
-  const meteo = meteoResult.status === "fulfilled" ? meteoResult.value : null;
+  const weather = weatherResult.value;
   const air = airResult.status === "fulfilled" ? airResult.value : null;
+  const alerts = alertResult.status === "fulfilled" ? alertResult.value : null;
 
-  const tempC = owm.main?.temp ?? meteo?.current?.temperature_2m ?? null;
-  const feelsC = owm.main?.feels_like ?? meteo?.current?.apparent_temperature ?? null;
-  const humidity = owm.main?.humidity ?? meteo?.current?.relative_humidity_2m ?? null;
-  const windMs = owm.wind?.speed ?? meteo?.current?.wind_speed_10m ?? null;
-  const windDeg = owm.wind?.deg ?? meteo?.current?.wind_direction_10m ?? null;
-  const clouds = owm.clouds?.all ?? meteo?.current?.cloud_cover ?? null;
-  const condition = owm.weather?.[0]?.main || wmoLabel(meteo?.current?.weather_code);
-  const description = owm.weather?.[0]?.description || condition;
-  const icon = owm.weather?.[0]?.icon || null;
-  const uvIndex = meteo?.current?.uv_index ?? meteo?.daily?.uv_index_max?.[0] ?? null;
-  const isDay = meteo?.current?.is_day === 1;
+  const cur = weather.current || {};
+  const daily = weather.daily || {};
+  const hourly = weather.hourly || {};
 
-  const startIndex = meteo?.hourly?.time?.indexOf(meteo?.current?.time) ?? -1;
-  const hourly = meteo?.hourly
-    ? meteo.hourly.time.slice(Math.max(0, startIndex), Math.max(0, startIndex) + 24).map((time, i) => {
-        const offset = Math.max(0, startIndex) + i;
-        return {
-          time,
-          temp: round(imperial ? toF(meteo.hourly.temperature_2m[offset]) : meteo.hourly.temperature_2m[offset]),
-          precipProbability: meteo.hourly.precipitation_probability?.[offset] ?? null,
-          uvIndex: meteo.hourly.uv_index?.[offset] ?? null,
-          isDay: meteo.hourly.is_day?.[offset] === 1,
-          code: meteo.hourly.weather_code?.[offset] ?? null,
-          label: wmoLabel(meteo.hourly.weather_code?.[offset]),
-        };
-      })
-    : [];
+  const startIndex = Math.max(0, hourly.time?.indexOf(cur.time) ?? 0);
+  const hourlyList = (hourly.time || []).slice(startIndex, startIndex + 24).map((time, i) => {
+    const offset = startIndex + i;
+    const code = hourly.weather_code?.[offset] ?? null;
+    return {
+      time,
+      temp: round(imperial ? toF(hourly.temperature_2m?.[offset]) : hourly.temperature_2m?.[offset]),
+      precipProbability: hourly.precipitation_probability?.[offset] ?? null,
+      uvIndex: hourly.uv_index?.[offset] ?? null,
+      isDay: hourly.is_day?.[offset] === 1,
+      code,
+      label: wmoLabel(code),
+    };
+  });
 
-  const daily = meteo?.daily
-    ? meteo.daily.time.map((date, i) => ({
-        date,
-        code: meteo.daily.weather_code?.[i] ?? null,
-        label: wmoLabel(meteo.daily.weather_code?.[i]),
-        tempMax: round(imperial ? toF(meteo.daily.temperature_2m_max[i]) : meteo.daily.temperature_2m_max[i]),
-        tempMin: round(imperial ? toF(meteo.daily.temperature_2m_min[i]) : meteo.daily.temperature_2m_min[i]),
-        precipProbability: meteo.daily.precipitation_probability_max?.[i] ?? null,
-        uvIndex: meteo.daily.uv_index_max?.[i] ?? null,
-        sunrise: meteo.daily.sunrise?.[i] || null,
-        sunset: meteo.daily.sunset?.[i] || null,
-        moonPhase: meteo.daily.moon_phase?.[i] ?? null,
-      }))
-    : [];
+  const dailyList = (daily.time || []).map((date, i) => {
+    const code = daily.weather_code?.[i] ?? null;
+    return {
+      date,
+      code,
+      label: wmoLabel(code),
+      tempMax: round(imperial ? toF(daily.temperature_2m_max?.[i]) : daily.temperature_2m_max?.[i]),
+      tempMin: round(imperial ? toF(daily.temperature_2m_min?.[i]) : daily.temperature_2m_min?.[i]),
+      precipProbability: daily.precipitation_probability_max?.[i] ?? null,
+      uvIndex: daily.uv_index_max?.[i] ?? null,
+      sunrise: daily.sunrise?.[i] || null,
+      sunset: daily.sunset?.[i] || null,
+      moonPhase: daily.moon_phase?.[i] ?? null,
+    };
+  });
 
-  const reading = air?.list?.[0];
-  const aqiLevel = reading?.main?.aqi;
-  const aqi = reading
-    ? {
-        value: aqiLevel,
-        ...AQI_LEVELS[aqiLevel],
-        components: reading.components || {},
-      }
-    : null;
+  const code = cur.weather_code ?? daily.weather_code?.[0] ?? null;
+  const condition = wmoLabel(code);
+  const aqiReading = air?.current || {};
+  const category = aqiCategory(aqiReading.us_aqi);
 
   const convertTemp = (value) => (imperial ? round(toF(value)) : round(value));
   const convertWind = (value) => (imperial ? round(toMph(value)) : round(value));
 
   return {
     location: {
-      name: resolved?.name || owm.name || meteo?.current?.name || "Your location",
+      name: resolved?.name || "Your location",
       state: resolved?.state || "",
-      country: resolved?.country || owm.sys?.country || "",
+      country: resolved?.country || "",
       lat: latitude,
       lon: longitude,
-      timezone: meteo?.timezone || owm.timezone,
-      localTime: meteo?.current?.time || null,
+      timezone: weather.timezone || "auto",
+      localTime: cur.time || null,
     },
     current: {
-      temp: convertTemp(tempC),
-      feelsLike: convertTemp(feelsC),
-      tempMin: convertTemp(owm.main?.temp_min),
-      tempMax: convertTemp(owm.main?.temp_max),
-      humidity,
-      pressure: owm.main?.pressure ?? null,
-      seaLevel: owm.main?.sea_level ?? null,
-      visibility: imperial ? round(toMi(owm.visibility)) : round((owm.visibility ?? 0) / 1000),
-      windSpeed: convertWind(windMs),
-      windGust: convertWind(owm.wind?.gust),
-      windDeg,
-      windDirection: compass(windDeg),
-      clouds,
-      uvIndex: round(uvIndex, 1),
-      dewPoint: convertTemp(dewPoint(tempC, humidity)),
-      precipitation: owm.rain?.["1h"] ?? meteo?.current?.precipitation ?? 0,
-      sunrise: daily[0]?.sunrise || (owm.sys?.sunrise ? new Date(owm.sys.sunrise * 1000).toISOString() : null),
-      sunset: daily[0]?.sunset || (owm.sys?.sunset ? new Date(owm.sys.sunset * 1000).toISOString() : null),
-      isDay,
+      temp: convertTemp(cur.temperature_2m),
+      feelsLike: convertTemp(cur.apparent_temperature),
+      tempMin: dailyList[0]?.tempMin ?? null,
+      tempMax: dailyList[0]?.tempMax ?? null,
+      humidity: cur.relative_humidity_2m ?? null,
+      pressure: round(cur.pressure_msl),
+      visibility: imperial ? round(toMi(cur.visibility)) : round((cur.visibility ?? null)),
+      windSpeed: convertWind(cur.wind_speed_10m),
+      windGust: convertWind(cur.wind_gusts_10m),
+      windDeg: cur.wind_direction_10m ?? null,
+      windDirection: compass(cur.wind_direction_10m),
+      clouds: cur.cloud_cover ?? null,
+      uvIndex: hourlyList[0]?.uvIndex ?? dailyList[0]?.uvIndex ?? null,
+      dewPoint: convertTemp(cur.dew_point_2m),
+      precipitation: cur.precipitation ?? 0,
+      sunrise: dailyList[0]?.sunrise || null,
+      sunset: dailyList[0]?.sunset || null,
+      isDay: cur.is_day === 1,
       condition,
-      description,
-      icon,
-      updatedAt: meteo?.current?.time || (owm.dt ? new Date(owm.dt * 1000).toISOString() : null),
+      description: condition.toLowerCase(),
+      code,
+      updatedAt: cur.time || null,
     },
-    hourly,
-    daily,
-    aqi,
+    hourly: hourlyList,
+    daily: dailyList,
+    aqi: category ? {
+      value: aqiReading.us_aqi,
+      step: category.step,
+      label: category.label,
+      color: category.color,
+      advice: category.advice,
+      components: {
+        pm2_5: aqiReading.pm2_5 ?? null,
+        pm10: aqiReading.pm10 ?? null,
+        o3: aqiReading.ozone ?? null,
+        no2: aqiReading.nitrogen_dioxide ?? null,
+        so2: aqiReading.sulphur_dioxide ?? null,
+        co: aqiReading.carbon_monoxide ?? null,
+      },
+      source: "Open-Meteo / CAMS",
+    } : null,
+    alerts: (alerts?.features || []).map((feature) => ({
+      event: feature.properties?.event || "Weather alert",
+      severity: feature.properties?.severity || "Unknown",
+      headline: feature.properties?.headline || "",
+      description: feature.properties?.description || "",
+      ends: feature.properties?.ends || null,
+    })),
     units: {
       temp: imperial ? "F" : "C",
       wind: imperial ? "mph" : "m/s",
       distance: imperial ? "mi" : "km",
     },
-    forecastSummary: forecast?.list?.slice(0, 4).map((item) => ({
-      time: item.dt_txt,
-      temp: convertTemp(item.main?.temp),
-      label: item.weather?.[0]?.description || "",
-    })) || [],
+    sources: {
+      weather: "Open-Meteo (ICON model)",
+      air: "Open-Meteo Air Quality (CAMS)",
+      alerts: isUS ? "National Weather Service" : null,
+    },
   };
 }

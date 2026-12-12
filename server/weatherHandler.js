@@ -8,14 +8,9 @@ function send(res, status, payload) {
 }
 
 /** Shared handler for the Vercel function and the Vite dev middleware. */
-export async function handleWeather(req, res, apiKeyOverride) {
+export async function handleWeather(req, res) {
   const url = new URL(req.url || "/", "http://localhost");
   const params = url.searchParams;
-  const apiKey = apiKeyOverride || process.env.OPENWEATHER_API_KEY;
-
-  if (!apiKey) {
-    return send(res, 500, { error: "OPENWEATHER_API_KEY is not configured on the server." });
-  }
 
   try {
     const options = {
@@ -28,10 +23,10 @@ export async function handleWeather(req, res, apiKeyOverride) {
 
     if (options.geocodeOnly) {
       if (!options.q || options.q.trim().length < 2) return send(res, 200, { places: [] });
-      return send(res, 200, { places: await findPlaces(options.q.trim(), apiKey) });
+      return send(res, 200, { places: await findPlaces(options.q.trim()) });
     }
 
-    const data = await getWeather(options, apiKey);
+    const data = await getWeather(options);
     return send(res, 200, data);
   } catch (err) {
     return send(res, err?.status || 500, {

@@ -19,8 +19,6 @@ export default function AqiPanel({ aqi }) {
     )
   }
 
-  const level = Math.max(1, Math.min(6, aqi.value || 1))
-
   return (
     <section className="aqi glass" style={{ '--aqi-color': aqi.color }}>
       <div className="section-head">
@@ -30,19 +28,19 @@ export default function AqiPanel({ aqi }) {
       </div>
 
       <div className="aqi-score">
-        <strong>{level}</strong>
+        <strong>{aqi.value ?? '--'}</strong>
         <div>
-          <span>OpenWeather AQI</span>
+          <span>US AQI · {aqi.source}</span>
           <p>{aqi.advice}</p>
         </div>
       </div>
 
-      <div className="aqi-scale" aria-label={`Air quality level ${level} of 6`}>
+      <div className="aqi-scale" aria-label={`Air quality category ${aqi.step} of 6`}>
         {[1, 2, 3, 4, 5, 6].map((n) => (
-          <span key={n} className={n === level ? 'active' : ''} />
+          <span key={n} className={n === aqi.step ? 'active' : ''} />
         ))}
       </div>
-      <div className="aqi-scale-labels"><span>Good</span><span>Hazardous</span></div>
+      <div className="aqi-scale-labels"><span>Good (0–50)</span><span>Hazardous (300+)</span></div>
 
       <div className="pollutants">
         {POLLUTANTS.map(([label, key, unit]) => (
@@ -53,7 +51,7 @@ export default function AqiPanel({ aqi }) {
           </div>
         ))}
       </div>
-      <p className="aqi-note"><Info size={13} /> Index ranges from 1 (good) to 6 (hazardous).</p>
+      <p className="aqi-note"><Info size={13} /> US EPA AQI from satellite-based CAMS model readings.</p>
     </section>
   )
 }
