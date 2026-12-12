@@ -41,6 +41,8 @@ export default function App() {
         lat: payload.location.lat,
         lon: payload.location.lon,
         label: nextParams.label || payload.location.name,
+        name: nextParams.name || payload.location.name,
+        country: nextParams.country || payload.location.country,
       }
       setRecent((prev) => {
         const next = [place, ...prev.filter((p) => p.label !== place.label)].slice(0, 5)
@@ -115,7 +117,13 @@ export default function App() {
             {recent.map((place) => (
               <button
                 key={`${place.lat}-${place.lon}`}
-                onClick={() => setParams({ lat: place.lat, lon: place.lon, label: place.label })}
+                onClick={() => setParams({
+                  lat: place.lat,
+                  lon: place.lon,
+                  label: place.label,
+                  name: place.name,
+                  country: place.country,
+                })}
               >
                 {place.label}
               </button>

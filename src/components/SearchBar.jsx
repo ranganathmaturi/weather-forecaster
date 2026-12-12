@@ -48,7 +48,13 @@ export default function SearchBar({ onSearch, onLocate, loading }) {
     setQuery('')
     setSuggestions([])
     setOpen(false)
-    onSearch({ lat: place.lat, lon: place.lon, label: place.label })
+    onSearch({
+      lat: place.lat,
+      lon: place.lon,
+      label: place.label,
+      name: place.name,
+      country: place.country,
+    })
   }
 
   return (

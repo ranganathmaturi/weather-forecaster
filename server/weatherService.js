@@ -86,7 +86,7 @@ export async function findPlaces(query) {
   }));
 }
 
-export async function getWeather({ q, lat, lon, units }) {
+export async function getWeather({ q, lat, lon, units, label, name, country }) {
   const imperial = units === "imperial";
 
   let latitude = Number(lat);
@@ -180,9 +180,9 @@ export async function getWeather({ q, lat, lon, units }) {
 
   return {
     location: {
-      name: resolved?.name || "Your location",
+      name: resolved?.name || name || label || "Your location",
       state: resolved?.state || "",
-      country: resolved?.country || "",
+      country: resolved?.country || country || "",
       lat: latitude,
       lon: longitude,
       timezone: weather.timezone || "auto",

@@ -17,6 +17,9 @@ export async function handleWeather(req, res) {
       q: params.get("q"),
       lat: params.get("lat"),
       lon: params.get("lon"),
+      label: params.get("label"),
+      name: params.get("name"),
+      country: params.get("country"),
       units: params.get("units") || "metric",
       geocodeOnly: params.get("geocode") === "1",
     };
