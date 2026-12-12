@@ -2,6 +2,7 @@ const METEO = "https://api.open-meteo.com/v1/forecast";
 const GEO = "https://geocoding-api.open-meteo.com/v1/search";
 const AIR = "https://air-quality-api.open-meteo.com/v1/air-quality";
 const NWS = "https://api.weather.gov/alerts/active?point=";
+const NOMINATIM = "https://nominatim.openstreetmap.org/reverse";
 const MODEL = "icon_seamless";
 const USER_AGENT = "SkyCast/2.0 (+https://github.com/ranganathmaturi/weather-forecaster)";
 
@@ -73,6 +74,31 @@ const toMi = (metres) => (metres === null || metres === undefined ? metres : met
 const round = (n, digits = 1) =>
   typeof n === "number" && Number.isFinite(n) ? Number(n.toFixed(digits)) : null;
 
+async function reverseGeocode(latitude, longitude) {
+  const key = `reverse:${latitude.toFixed(3)},${longitude.toFixed(3)}`;
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.time < CACHE_TTL) return hit.data;
+
+  try {
+    const url = `${NOMINATIM}?format=jsonv2&lat=${latitude}&lon=${longitude}&zoom=8&addressdetails=1`;
+    const response = await fetch(url, { headers: { "User-Agent": USER_AGENT } });
+    if (!response.ok) return null;
+
+    const data = await response.json();
+    const address = data.address || {};
+    const place = {
+      name: address.city || address.town || address.village ||
+            address.municipality || data.display_name?.split(",")[0]?.trim() || "Your location",
+      state: address.state || "",
+      country: address.country || "",
+    };
+    cache.set(key, { time: Date.now(), data: place });
+    return place;
+  } catch {
+    return null;
+  }
+}
+
 export async function findPlaces(query) {
   const url = `${GEO}?name=${encodeURIComponent(query)}&count=5&language=en&format=json`;
   const data = await cachedFetch(url);
@@ -122,11 +148,13 @@ export async function getWeather({ q, lat, lon, units, label, name, country }) {
     `&current=us_aqi,pm2_5,pm10,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone&timezone=auto`;
   const isUS = latitude >= 24 && latitude <= 50 && longitude >= -125 && longitude <= -66;
   const alertsUrl = isUS ? `${NWS}${latitude.toFixed(4)},${longitude.toFixed(4)}` : null;
+  const needsReverse = !q && !name && !label;
 
-  const [weatherResult, airResult, alertResult] = await Promise.allSettled([
+  const [weatherResult, airResult, alertResult, geoResult] = await Promise.allSettled([
     cachedFetch(weatherUrl),
     cachedFetch(airUrl),
     alertsUrl ? cachedFetch(alertsUrl) : Promise.resolve({ features: [] }),
+    needsReverse ? reverseGeocode(latitude, longitude) : Promise.resolve(null),
   ]);
 
   if (weatherResult.status === "rejected") throw weatherResult.reason;
@@ -134,6 +162,7 @@ export async function getWeather({ q, lat, lon, units, label, name, country }) {
   const weather = weatherResult.value;
   const air = airResult.status === "fulfilled" ? airResult.value : null;
   const alerts = alertResult.status === "fulfilled" ? alertResult.value : null;
+  const geo = geoResult.status === "fulfilled" ? geoResult.value : null;
 
   const cur = weather.current || {};
   const daily = weather.daily || {};
@@ -180,9 +209,9 @@ export async function getWeather({ q, lat, lon, units, label, name, country }) {
 
   return {
     location: {
-      name: resolved?.name || name || label || "Your location",
-      state: resolved?.state || "",
-      country: resolved?.country || country || "",
+      name: resolved?.name || name || label || geo?.name || "Your location",
+      state: resolved?.state || geo?.state || "",
+      country: resolved?.country || country || geo?.country || "",
       lat: latitude,
       lon: longitude,
       timezone: weather.timezone || "auto",

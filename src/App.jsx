@@ -71,7 +71,6 @@ export default function App() {
       (position) => setParams({
         lat: position.coords.latitude,
         lon: position.coords.longitude,
-        label: 'My location',
       }),
       (err) => {
         setLoading(false)
