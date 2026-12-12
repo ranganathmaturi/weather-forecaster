@@ -149,9 +149,13 @@ export async function getWeather({ q, lat, lon, units, label, name, country }) {
   const isUS = latitude >= 24 && latitude <= 50 && longitude >= -125 && longitude <= -66;
   const alertsUrl = isUS ? `${NWS}${latitude.toFixed(4)},${longitude.toFixed(4)}` : null;
   const needsReverse = !q && !name && !label;
+  // ICON does not publish visibility or UV, so take those from Open-Meteo's
+  // unrestricted best-match endpoint while keeping ICON for temperature.
+  const extrasUrl = `${METEO}?${coords}&current=visibility&hourly=uv_index&daily=uv_index_max&timezone=auto&forecast_days=7`;
 
-  const [weatherResult, airResult, alertResult, geoResult] = await Promise.allSettled([
+  const [weatherResult, extrasResult, airResult, alertResult, geoResult] = await Promise.allSettled([
     cachedFetch(weatherUrl),
+    cachedFetch(extrasUrl),
     cachedFetch(airUrl),
     alertsUrl ? cachedFetch(alertsUrl) : Promise.resolve({ features: [] }),
     needsReverse ? reverseGeocode(latitude, longitude) : Promise.resolve(null),
@@ -160,6 +164,7 @@ export async function getWeather({ q, lat, lon, units, label, name, country }) {
   if (weatherResult.status === "rejected") throw weatherResult.reason;
 
   const weather = weatherResult.value;
+  const extras = extrasResult.status === "fulfilled" ? extrasResult.value : null;
   const air = airResult.status === "fulfilled" ? airResult.value : null;
   const alerts = alertResult.status === "fulfilled" ? alertResult.value : null;
   const geo = geoResult.status === "fulfilled" ? geoResult.value : null;
@@ -176,7 +181,7 @@ export async function getWeather({ q, lat, lon, units, label, name, country }) {
       time,
       temp: round(imperial ? toF(hourly.temperature_2m?.[offset]) : hourly.temperature_2m?.[offset]),
       precipProbability: hourly.precipitation_probability?.[offset] ?? null,
-      uvIndex: hourly.uv_index?.[offset] ?? null,
+      uvIndex: extras?.hourly?.uv_index?.[offset] ?? hourly.uv_index?.[offset] ?? null,
       isDay: hourly.is_day?.[offset] === 1,
       code,
       label: wmoLabel(code),
@@ -192,7 +197,7 @@ export async function getWeather({ q, lat, lon, units, label, name, country }) {
       tempMax: round(imperial ? toF(daily.temperature_2m_max?.[i]) : daily.temperature_2m_max?.[i]),
       tempMin: round(imperial ? toF(daily.temperature_2m_min?.[i]) : daily.temperature_2m_min?.[i]),
       precipProbability: daily.precipitation_probability_max?.[i] ?? null,
-      uvIndex: daily.uv_index_max?.[i] ?? null,
+      uvIndex: extras?.daily?.uv_index_max?.[i] ?? daily.uv_index_max?.[i] ?? null,
       sunrise: daily.sunrise?.[i] || null,
       sunset: daily.sunset?.[i] || null,
       moonPhase: daily.moon_phase?.[i] ?? null,
@@ -201,6 +206,7 @@ export async function getWeather({ q, lat, lon, units, label, name, country }) {
 
   const code = cur.weather_code ?? daily.weather_code?.[0] ?? null;
   const condition = wmoLabel(code);
+  const visibilityMetres = cur.visibility ?? extras?.current?.visibility ?? null;
   const aqiReading = air?.current || {};
   const category = aqiCategory(aqiReading.us_aqi);
 
@@ -224,7 +230,9 @@ export async function getWeather({ q, lat, lon, units, label, name, country }) {
       tempMax: dailyList[0]?.tempMax ?? null,
       humidity: cur.relative_humidity_2m ?? null,
       pressure: round(cur.pressure_msl),
-      visibility: imperial ? round(toMi(cur.visibility)) : round((cur.visibility ?? null)),
+      visibility: imperial
+        ? round(toMi(visibilityMetres))
+        : round(visibilityMetres === null ? null : visibilityMetres / 1000),
       windSpeed: convertWind(cur.wind_speed_10m),
       windGust: convertWind(cur.wind_gusts_10m),
       windDeg: cur.wind_direction_10m ?? null,
